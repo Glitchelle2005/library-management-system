@@ -322,6 +322,53 @@ async function main() {
     }
   }
 
+  // 5. Seed Study Spaces for Space Booking
+  const spacesData = [
+    {
+      name: 'Quiet Study Room A',
+      capacity: 2,
+      location: '2nd Floor - North Wing',
+      description: 'Sound-insulated quiet study room ideal for solo focus or pair study.',
+    },
+    {
+      name: 'Collaborative Media Room B',
+      capacity: 6,
+      location: '2nd Floor - East Wing',
+      description: 'Equipped with a 4K display, whiteboard, and conference mic for team projects.',
+    },
+    {
+      name: 'Group Discussion Pod C',
+      capacity: 5,
+      location: '3rd Floor - Central Atrium',
+      description: 'Semi-private glass pod designed for small group brainstorming sessions.',
+    },
+    {
+      name: 'Silent Reading Carrel D',
+      capacity: 1,
+      location: '3rd Floor - Quiet Zone',
+      description: 'Individual desk carrel with reading lamp and power outlets in the silent zone.',
+    },
+    {
+      name: 'Seminar & Conference Room E',
+      capacity: 12,
+      location: '4th Floor - West Wing',
+      description: 'Large room for workshops, study groups, and academic presentations.',
+    },
+  ];
+
+  for (const space of spacesData) {
+    await prisma.space.upsert({
+      where: { name: space.name },
+      update: {
+        capacity: space.capacity,
+        location: space.location,
+        description: space.description,
+      },
+      create: space,
+    });
+  }
+  console.log(`✅ Seeded ${spacesData.length} study spaces successfully.`);
+
   console.log('🎉 Seeding completed successfully!');
 }
 

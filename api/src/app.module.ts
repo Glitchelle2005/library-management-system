@@ -6,13 +6,15 @@ import { AuthModule } from './auth/auth.module';
 import { GenresModule } from './genres/genres.module';
 import { BooksModule } from './books/books.module';
 import { UsersModule } from './users/users.module';
+import { BorrowRequestsModule } from './borrow-requests/borrow-requests.module';
+import { BookingsModule } from './bookings/bookings.module';
 
 @Module({
   imports: [
     ThrottlerModule.forRoot([
       {
         ttl: 60000,
-        limit: 30,
+        limit: 60,
       },
     ]),
     PrismaModule,
@@ -20,6 +22,8 @@ import { UsersModule } from './users/users.module';
     GenresModule,
     BooksModule,
     UsersModule,
+    BorrowRequestsModule,
+    BookingsModule,
   ],
   providers: [
     {
@@ -29,4 +33,3 @@ import { UsersModule } from './users/users.module';
   ],
 })
 export class AppModule {}
-

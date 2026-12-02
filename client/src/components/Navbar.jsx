@@ -57,6 +57,15 @@ export default function Navbar() {
                 {readingListCount}
               </span>
             </NavLink>
+            {isAuthenticated && user?.role === 'LIBRARIAN' && (
+              <NavLink
+                to="/admin"
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                data-testid="navbar-admin"
+              >
+                Admin
+              </NavLink>
+            )}
           </div>
 
           <div className="navbar-auth">

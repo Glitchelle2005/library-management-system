@@ -1,25 +1,42 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useReadingList } from '../context/ReadingListContext';
 import { useAuth } from '../context/AuthContext';
 
 export default function ReadingListPage({ isBorrowCheckout = false }) {
   const { items, removeBook, clearList } = useReadingList();
-  const { isAuthenticated, token, user } = useAuth();
+  const { isAuthenticated, token } = useAuth();
   const navigate = useNavigate();
 
-  const borrowKey = `borrowRequests_${user?.id || user?.email || 'default'}`;
   const [submitting, setSubmitting] = useState(false);
+  const [payingId, setPayingId] = useState(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState('');
-  const [borrowHistory, setBorrowHistory] = useState(() => {
+  const [borrowHistory, setBorrowHistory] = useState([]);
+
+  const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const authToken = token || localStorage.getItem('token');
+
+  const fetchMyBorrowRequests = useCallback(async () => {
+    if (!isAuthenticated || !authToken) return;
     try {
-      const saved = localStorage.getItem(borrowKey);
-      return saved ? JSON.parse(saved) : [];
+      const response = await fetch(`${apiBase}/borrow-requests/my`, {
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setBorrowHistory(Array.isArray(data) ? data : []);
+      }
     } catch {
-      return [];
+      // ignore background fetch failures
     }
-  });
+  }, [apiBase, authToken, isAuthenticated]);
+
+  useEffect(() => {
+    fetchMyBorrowRequests();
+  }, [fetchMyBorrowRequests]);
 
   const handleSubmitBorrowRequest = async () => {
     setError('');
@@ -37,58 +54,71 @@ export default function ReadingListPage({ isBorrowCheckout = false }) {
 
     try {
       setSubmitting(true);
-      const rawUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-      const base = rawUrl.replace(/\/+$/, '');
-      const authToken = token || localStorage.getItem('token');
+      const response = await fetch(`${apiBase}/borrow-requests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          bookIds: items.map((book) => Number(book.id)),
+        }),
+      });
 
-      const requestPayload = {
-        bookIds: items.map((book) => book.id),
-      };
-
-      try {
-        const response = await fetch(`${base}/borrows`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-          },
-          body: JSON.stringify(requestPayload),
-        });
-
-        if (response.status === 401 || response.status === 403) {
-          throw new Error('Your session has expired. Please log in again.');
-        }
-      } catch (err) {
-        if (err.message?.includes('session')) {
-          throw err;
-        }
-      }
-
-      const newRecord = {
-        id: `br-${Date.now()}`,
-        books: items.map((b) => ({ id: b.id, title: b.title, author: b.author })),
-        submittedAt: new Date().toISOString(),
-        dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-        status: 'REQUESTED',
-      };
-
-      const updatedHistory = [newRecord, ...borrowHistory];
-      setBorrowHistory(updatedHistory);
-      try {
-        localStorage.setItem(borrowKey, JSON.stringify(updatedHistory));
-      } catch {
-        // ignore storage errors
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const msg = Array.isArray(data.message)
+          ? data.message.join(', ')
+          : data.message || `Borrow request failed (${response.status})`;
+        throw new Error(msg);
       }
 
       const count = items.length;
       clearList();
       setStatusMessage(
-        `Borrow request submitted for ${count} ${count === 1 ? 'book' : 'books'}! Due date: ${newRecord.dueDate}.`,
+        `Submitted borrow request for ${count} ${count === 1 ? 'book' : 'books'}! A librarian will review your request shortly.`,
       );
+      await fetchMyBorrowRequests();
     } catch (err) {
       setError(err.message || 'Failed to submit borrow request.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handlePayFine = async (requestId) => {
+    setError('');
+    setStatusMessage('');
+    try {
+      setPayingId(requestId);
+      const sandboxRef = `psk_test_${requestId}_${Date.now()}`;
+      const response = await fetch(`${apiBase}/borrow-requests/${requestId}/pay-fine`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          provider: 'paystack',
+          reference: sandboxRef,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.message || 'Fine payment verification failed.');
+      }
+
+      setBorrowHistory((prev) =>
+        prev.map((item) => (item.id === requestId ? data : item)),
+      );
+      setStatusMessage(
+        `Fine for request #${requestId} verified and marked PAID (ref: ${sandboxRef}).`,
+      );
+    } catch (err) {
+      setError(err.message || 'Unable to process fine payment.');
+    } finally {
+      setPayingId(null);
     }
   };
 
@@ -119,9 +149,7 @@ export default function ReadingListPage({ isBorrowCheckout = false }) {
 
       <div className="reading-list-card">
         <div className="reading-list-header">
-          <h2 className="section-heading">
-            Selected Books ({items.length})
-          </h2>
+          <h2 className="section-heading">Selected Books ({items.length})</h2>
           {items.length > 0 && (
             <button
               type="button"
@@ -189,18 +217,34 @@ export default function ReadingListPage({ isBorrowCheckout = false }) {
 
       {isAuthenticated && borrowHistory.length > 0 && (
         <section className="borrow-history-card">
-          <h2 className="section-heading">Recent Borrow Requests</h2>
+          <h2 className="section-heading">Your Borrow Requests ({borrowHistory.length})</h2>
           <ul className="bookings-list">
             {borrowHistory.map((record) => (
               <li key={record.id} className="booking-item">
                 <div className="booking-item-info">
-                  <strong>
-                    {record.books.map((b) => b.title).join(', ')}
-                  </strong>
+                  <div className="admin-item-top">
+                    <strong>{record.book?.title || `Book #${record.bookId}`}</strong>
+                    <span className={`status-pill status-${record.status.toLowerCase()}`}>
+                      {record.status}
+                    </span>
+                  </div>
                   <span className="booking-item-time">
-                    Status: {record.status} · Due: {record.dueDate}
+                    Due: {record.dueDate ? new Date(record.dueDate).toISOString().slice(0, 10) : 'TBD'}
+                    {record.fineAmount > 0
+                      ? ` · Fine: $${Number(record.fineAmount).toFixed(2)} (${record.finePaid ? 'PAID' : 'UNPAID'})`
+                      : ''}
                   </span>
                 </div>
+                {record.fineAmount > 0 && !record.finePaid && (
+                  <button
+                    type="button"
+                    onClick={() => handlePayFine(record.id)}
+                    disabled={payingId === record.id}
+                    className="btn-primary-sm"
+                  >
+                    {payingId === record.id ? 'Verifying...' : `Pay $${Number(record.fineAmount).toFixed(2)}`}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

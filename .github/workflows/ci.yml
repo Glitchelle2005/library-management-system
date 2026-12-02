@@ -24,11 +24,12 @@ jobs:
             api/package-lock.json
             client/package-lock.json
 
-      - name: Build Backend (API)
+      - name: Build & Test Backend (API)
         run: |
           cd api
           npm ci
           npx prisma generate
+          npm test
           npm run build
 
       - name: Build Frontend (Client)

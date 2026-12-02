@@ -4,12 +4,14 @@ import { AuthProvider } from './context/AuthContext';
 import { ReadingListProvider } from './context/ReadingListContext';
 import Navbar from './components/Navbar';
 import ProtectedRoute from './components/ProtectedRoute';
+import AdminRoute from './components/AdminRoute';
 import HomePage from './pages/HomePage';
 import BookDetail from './pages/BookDetail';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import SpaceBookingPage from './pages/SpaceBookingPage';
 import ReadingListPage from './pages/ReadingListPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
 
 function AppContent() {
   return (
@@ -44,6 +46,16 @@ function AppContent() {
               element={
                 <ProtectedRoute>
                   <SpaceBookingPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute>
+                  <AdminRoute>
+                    <AdminDashboardPage />
+                  </AdminRoute>
                 </ProtectedRoute>
               }
             />

@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 
-const DEFAULT_SPACES = [
-  { id: 'quiet-room-a', name: 'Quiet Study Room A (1-2 people)', capacity: 2, floor: '2nd Floor' },
-  { id: 'collab-room-b', name: 'Collaborative Media Room B (4-6 people)', capacity: 6, floor: '2nd Floor' },
-  { id: 'discussion-pod-c', name: 'Group Discussion Pod C (3-5 people)', capacity: 5, floor: '3rd Floor' },
-  { id: 'silent-carrel-d', name: 'Silent Reading Carrel D (Individual)', capacity: 1, floor: '3rd Floor' },
-  { id: 'conference-room-e', name: 'Seminar & Conference Room E (8-12 people)', capacity: 12, floor: '4th Floor' },
+const FALLBACK_SPACES = [
+  { id: 1, name: 'Quiet Study Room A (Capacity: 2)' },
+  { id: 2, name: 'Collaborative Media Room B (Capacity: 6)' },
+  { id: 3, name: 'Group Discussion Pod C (Capacity: 5)' },
+  { id: 4, name: 'Silent Reading Carrel D (Capacity: 1)' },
+  { id: 5, name: 'Seminar & Conference Room E (Capacity: 12)' },
 ];
 
 function getTodayDateString() {
@@ -17,12 +17,21 @@ function getTodayDateString() {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-export default function SpaceBookingPage() {
-  const { token, user } = useAuth();
-  const bookingsStorageKey = `spaceBookings_${user?.id || user?.email || 'default'}`;
+function formatTimeDisplay(value) {
+  if (!value) return '';
+  if (/^\d{2}:\d{2}/.test(value)) return value.slice(0, 5);
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
 
-  const [spaces, setSpaces] = useState(DEFAULT_SPACES);
-  const [spaceId, setSpaceId] = useState(DEFAULT_SPACES[0].id);
+export default function SpaceBookingPage() {
+  const { token } = useAuth();
+  const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const authToken = token || localStorage.getItem('token');
+
+  const [spaces, setSpaces] = useState(FALLBACK_SPACES);
+  const [spaceId, setSpaceId] = useState(String(FALLBACK_SPACES[0].id));
   const [date, setDate] = useState(getTodayDateString);
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('11:00');
@@ -31,23 +40,30 @@ export default function SpaceBookingPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [bookings, setBookings] = useState(() => {
-    try {
-      const saved = localStorage.getItem(bookingsStorageKey);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [bookings, setBookings] = useState([]);
 
-  // Optionally load spaces from API if endpoint exists; fall back to defaults cleanly
+  const fetchMyBookings = useCallback(async () => {
+    if (!authToken) return;
+    try {
+      const response = await fetch(`${apiBase}/bookings/my`, {
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setBookings(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      // ignore if offline
+    }
+  }, [apiBase, authToken]);
+
   useEffect(() => {
     let isMounted = true;
     const loadSpaces = async () => {
       try {
-        const rawUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-        const base = rawUrl.replace(/\/+$/, '');
-        const response = await fetch(`${base}/spaces`);
+        const response = await fetch(`${apiBase}/spaces`);
         if (response.ok) {
           const data = await response.json();
           const list = Array.isArray(data) ? data : data.data || [];
@@ -57,23 +73,16 @@ export default function SpaceBookingPage() {
           }
         }
       } catch {
-        // Keep DEFAULT_SPACES when /spaces endpoint is not available
+        // fallback spaces already populated
       }
     };
 
     loadSpaces();
+    fetchMyBookings();
     return () => {
       isMounted = false;
     };
-  }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(bookingsStorageKey, JSON.stringify(bookings));
-    } catch {
-      // ignore storage errors
-    }
-  }, [bookings, bookingsStorageKey]);
+  }, [apiBase, fetchMyBookings]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -97,62 +106,35 @@ export default function SpaceBookingPage() {
       return;
     }
 
-    const selectedSpace = spaces.find((s) => String(s.id) === String(spaceId));
-    const bookingPayload = {
-      spaceId,
-      spaceName: selectedSpace?.name || spaceId,
-      date,
-      startTime,
-      endTime,
-      notes: notes.trim(),
-    };
-
     try {
       setSubmitting(true);
-      const rawUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-      const base = rawUrl.replace(/\/+$/, '');
-      const authToken = token || localStorage.getItem('token');
+      const response = await fetch(`${apiBase}/bookings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({
+          spaceId: Number(spaceId),
+          date,
+          startTime,
+          endTime,
+          notes: notes.trim() || undefined,
+        }),
+      });
 
-      let createdBooking = null;
+      const data = await response.json().catch(() => ({}));
 
-      try {
-        const response = await fetch(`${base}/bookings`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-          },
-          body: JSON.stringify(bookingPayload),
-        });
-
-        if (response.ok) {
-          createdBooking = await response.json();
-        } else if (response.status === 401 || response.status === 403) {
-          throw new Error('Your session has expired. Please sign in again.');
-        } else if (response.status !== 404) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(errData.message || `Booking failed (${response.status})`);
-        }
-      } catch (networkErr) {
-        // Re-throw explicit auth/validation errors; allow graceful local booking if backend route isn't mounted yet
-        if (
-          networkErr.message?.includes('session') ||
-          networkErr.message?.includes('Booking failed')
-        ) {
-          throw networkErr;
-        }
+      if (!response.ok) {
+        const msg = Array.isArray(data.message)
+          ? data.message.join(', ')
+          : data.message || `Booking failed (${response.status})`;
+        throw new Error(msg);
       }
 
-      const finalBooking = createdBooking || {
-        id: `bk-${Date.now()}`,
-        ...bookingPayload,
-        status: 'CONFIRMED',
-        createdAt: new Date().toISOString(),
-      };
-
-      setBookings((prev) => [finalBooking, ...prev]);
+      setBookings((prev) => [data, ...prev]);
       setSuccess(
-        `Confirmed booking for ${finalBooking.spaceName} on ${date} from ${startTime} to ${endTime}.`,
+        `Confirmed booking for ${data.space?.name || `Space #${spaceId}`} on ${date} from ${startTime} to ${endTime}.`,
       );
       setNotes('');
     } catch (err) {
@@ -162,8 +144,24 @@ export default function SpaceBookingPage() {
     }
   };
 
-  const handleCancelBooking = (bookingId) => {
-    setBookings((prev) => prev.filter((b) => b.id !== bookingId));
+  const handleCancelBooking = async (bookingId) => {
+    setError('');
+    try {
+      const response = await fetch(`${apiBase}/bookings/${bookingId}/cancel`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      if (response.ok) {
+        const updated = await response.json();
+        setBookings((prev) =>
+          prev.map((b) => (b.id === bookingId ? updated : b)),
+        );
+      }
+    } catch {
+      setError('Failed to cancel booking.');
+    }
   };
 
   return (
@@ -171,7 +169,7 @@ export default function SpaceBookingPage() {
       <header className="page-header">
         <h1 className="header-title">🏛️ Book a Library Study Space</h1>
         <p className="header-subtitle">
-          Reserve a quiet carrel, group pod, or media room for your next study session.
+          Reserve a quiet carrel, group pod, or media room — double-booking conflicts are automatically prevented.
         </p>
       </header>
 
@@ -207,6 +205,7 @@ export default function SpaceBookingPage() {
                 {spaces.map((space) => (
                   <option key={space.id} value={space.id}>
                     {space.name}
+                    {space.capacity ? ` (${space.capacity} seats)` : ''}
                   </option>
                 ))}
               </select>
@@ -286,7 +285,7 @@ export default function SpaceBookingPage() {
         </section>
 
         <section className="bookings-list-card">
-          <h2 className="section-heading">Your Upcoming Reservations ({bookings.length})</h2>
+          <h2 className="section-heading">Your Reservations ({bookings.length})</h2>
           {bookings.length === 0 ? (
             <p className="muted-text">
               No space bookings yet. Choose a room and time slot to create your first reservation.
@@ -296,21 +295,30 @@ export default function SpaceBookingPage() {
               {bookings.map((booking) => (
                 <li key={booking.id} className="booking-item">
                   <div className="booking-item-info">
-                    <strong className="booking-item-space">{booking.spaceName}</strong>
+                    <div className="admin-item-top">
+                      <strong className="booking-item-space">
+                        {booking.space?.name || `Space #${booking.spaceId}`}
+                      </strong>
+                      <span className={`status-pill status-${(booking.status || 'CONFIRMED').toLowerCase()}`}>
+                        {booking.status || 'CONFIRMED'}
+                      </span>
+                    </div>
                     <span className="booking-item-time">
-                      📅 {booking.date} · 🕒 {booking.startTime} – {booking.endTime}
+                      📅 {booking.date} · 🕒 {formatTimeDisplay(booking.startTime)} – {formatTimeDisplay(booking.endTime)}
                     </span>
                     {booking.notes && (
                       <span className="booking-item-notes">{booking.notes}</span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCancelBooking(booking.id)}
-                    className="btn-danger-sm"
-                  >
-                    Cancel
-                  </button>
+                  {booking.status !== 'CANCELLED' && (
+                    <button
+                      type="button"
+                      onClick={() => handleCancelBooking(booking.id)}
+                      className="btn-danger-sm"
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
