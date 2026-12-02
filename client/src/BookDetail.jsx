@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useContext } from 'react';
 import { useParams, Link, useInRouterContext } from 'react-router-dom';
+import { ReadingListContext } from './context/ReadingListContext';
 
 export default function BookDetail() {
   const { id } = useParams();
   const [book, setBook] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const readingListCtx = useContext(ReadingListContext);
 
   let inRouter = false;
   try {
@@ -93,15 +95,39 @@ export default function BookDetail() {
     );
   }
 
+  const isSaved = readingListCtx ? readingListCtx.isInReadingList(book.id) : false;
+
+  const handleToggleReadingList = () => {
+    if (!readingListCtx) return;
+    if (isSaved) {
+      readingListCtx.removeBook(book.id);
+    } else {
+      readingListCtx.addBook(book);
+    }
+  };
+
   return (
     <div className="book-detail-page" data-testid="book-detail">
       {renderBackLink()}
-      
+
       <article className="book-detail-card">
         <div className="detail-header">
           <span className="book-genre-pill">{book.genre?.name || 'General'}</span>
           <h1 className="detail-title">{book.title}</h1>
           <p className="detail-author">by <strong>{book.author}</strong></p>
+
+          {readingListCtx && (
+            <div className="detail-actions">
+              <button
+                type="button"
+                onClick={handleToggleReadingList}
+                className={isSaved ? 'btn-outline' : 'btn-primary'}
+                data-testid="detail-toggle-reading-list"
+              >
+                {isSaved ? '✓ Remove from Reading List' : '+ Add to Reading List'}
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="detail-section">

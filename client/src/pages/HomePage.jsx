@@ -48,7 +48,7 @@ export default function HomePage() {
 
       <div className="controls-bar">
         <div className="search-control">
-          <SearchBar onSearch={(query) => setSearch(query)} />
+          <SearchBar onSearch={setSearch} />
         </div>
 
         <div className="filters-control">

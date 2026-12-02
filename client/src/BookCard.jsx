@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
+import { ReadingListContext } from './context/ReadingListContext';
 
 export default function BookCard({ book }) {
+  const readingListCtx = useContext(ReadingListContext);
+
   if (!book) return null;
 
   let inRouter = false;
@@ -12,6 +15,16 @@ export default function BookCard({ book }) {
   }
 
   const detailUrl = `/books/${book.id}`;
+  const isSaved = readingListCtx ? readingListCtx.isInReadingList(book.id) : false;
+
+  const handleToggleReadingList = () => {
+    if (!readingListCtx) return;
+    if (isSaved) {
+      readingListCtx.removeBook(book.id);
+    } else {
+      readingListCtx.addBook(book);
+    }
+  };
 
   return (
     <div className="book-card" data-testid={`book-card-${book.id}`}>
@@ -29,6 +42,16 @@ export default function BookCard({ book }) {
         </div>
       </div>
       <div className="book-card-footer">
+        {readingListCtx && (
+          <button
+            type="button"
+            onClick={handleToggleReadingList}
+            className={`reading-list-toggle-btn ${isSaved ? 'saved' : ''}`}
+            data-testid={`toggle-reading-list-${book.id}`}
+          >
+            {isSaved ? '✓ In Reading List' : '+ Add to Reading List'}
+          </button>
+        )}
         {inRouter ? (
           <Link to={detailUrl} className="view-details-btn">
             View Details →
