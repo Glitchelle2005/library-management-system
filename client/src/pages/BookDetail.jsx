@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react';
 import { useParams, Link, useInRouterContext } from 'react-router-dom';
 import { ReadingListContext } from '../context/ReadingListContext';
+import ReviewSection from '../components/ReviewSection';
 
 export default function BookDetail() {
   const { id } = useParams();
@@ -112,7 +113,14 @@ export default function BookDetail() {
 
       <article className="book-detail-card">
         <div className="detail-header">
-          <span className="book-genre-pill">{book.genre?.name || 'General'}</span>
+          <div className="book-card-top-row">
+            <span className="book-genre-pill">{book.genre?.name || 'General'}</span>
+            {book.averageRating !== null && book.averageRating !== undefined && (
+              <span className="book-rating-badge">
+                ★ {Number(book.averageRating).toFixed(1)} ({book.reviewCount || 0})
+              </span>
+            )}
+          </div>
           <h1 className="detail-title">{book.title}</h1>
           <p className="detail-author">by <strong>{book.author}</strong></p>
 
@@ -156,20 +164,7 @@ export default function BookDetail() {
           </div>
         </div>
 
-        {book.reviews && book.reviews.length > 0 && (
-          <div className="detail-reviews-section">
-            <h2 className="section-heading">Patron Reviews ({book.reviews.length})</h2>
-            <div className="reviews-list">
-              {book.reviews.map((review) => (
-                <div key={review.id} className="review-card">
-                  <div className="review-rating">{'★'.repeat(review.rating || 5)}</div>
-                  <p className="review-comment">"{review.comment}"</p>
-                  <span className="review-user">— {review.user?.name || 'Patron'}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <ReviewSection bookId={book.id} initialReviews={book.reviews || []} />
       </article>
     </div>
   );

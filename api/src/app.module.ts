@@ -8,6 +8,8 @@ import { BooksModule } from './books/books.module';
 import { UsersModule } from './users/users.module';
 import { BorrowRequestsModule } from './borrow-requests/borrow-requests.module';
 import { BookingsModule } from './bookings/bookings.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { HealthController } from './health.controller';
 
 @Module({
   imports: [
@@ -24,7 +26,9 @@ import { BookingsModule } from './bookings/bookings.module';
     UsersModule,
     BorrowRequestsModule,
     BookingsModule,
+    ReviewsModule,
   ],
+  controllers: [HealthController],
   providers: [
     {
       provide: APP_GUARD,

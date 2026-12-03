@@ -30,6 +30,7 @@ jobs:
           npm ci
           npx prisma generate
           npm test
+          npm run test:e2e
           npm run build
 
       - name: Build Frontend (Client)

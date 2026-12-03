@@ -1,341 +1,155 @@
-# 📚 Library Management System - Data Layer
+# 📚 LibraryHub — Full-Stack Library Management System (Capstone)
 
-A robust, type-safe data layer for a modern Library Management System, powered by **PostgreSQL**, **Prisma ORM**, and **NestJS/TypeScript**.
-
----
-
-## 📑 Table of Contents
-
-- [Project Overview](#project-overview)
-- [Repository Structure](#repository-structure)
-- [Database Schema & Architecture](#database-schema--architecture)
-  - [Entity Relationship Diagram (ERD)](#entity-relationship-diagram-erd)
-  - [Models & Enum Definition](#models--enum-definition)
-- [Schema Decisions](#schema-decisions)
-  - [Why Book References Genre via Foreign Key Rather Than Embedding It](#why-book-references-genre-via-foreign-key-rather-than-embedding-it)
-- [Prisma vs. Document Database Modeling](#prisma-vs-document-database-modeling)
-- [Getting Started & Local Setup](#getting-started--local-setup)
-  - [1. Prerequisites](#1-prerequisites)
-  - [2. Environment Configuration](#2-environment-configuration)
-  - [3. Install Dependencies](#3-install-dependencies)
-  - [4. Run Database Migrations](#4-run-database-migrations)
-  - [5. Seed Database](#5-seed-database)
-- [Prisma Service Integration in NestJS](#prisma-service-integration-in-nestjs)
+**LibraryHub** is a full-stack community Library Management System built with **NestJS**, **Prisma ORM**, **PostgreSQL (Supabase)**, and **React (Vite)**. It enables patrons to browse and search the catalog, build a persistent reading list, request book loans, reserve quiet study spaces without double-booking conflicts, and publish star ratings & book reviews—while empowering librarians with role-protected administrative tools for circulation, returns, automatic overdue fine calculation, and space management.
 
 ---
 
-## 📖 Project Overview
+## 🌍 UN Sustainable Development Goals (SDG) Alignment
 
-This project implements the foundational data layer for a library catalog management system. It provides structured data models for:
-- **Users**: Patrons and Librarians governed by a strict role-based access enum (`Role`).
-- **Genres**: Distinct literary classifications (e.g., Science Fiction, Fantasy, Mystery).
-- **Books**: Cataloged inventory items linked to a Genre via relational foreign keys.
-- **Reviews (Stretch Goal)**: Community evaluations linking Patrons to specific Books with rating scores and commentary.
+- **SDG 4 — Quality Education:** Expands equitable, organized access to books, peer-reviewed reading recommendations (via community star ratings), and quiet study spaces for students and lifelong learners.
+- **SDG 10 — Reduced Inequalities:** Provides free, transparent reservation workflows and conflict-free study room scheduling so every community member has fair access to shared educational resources.
 
 ---
 
-## 🗂️ Repository Structure
+## 🌐 Live Deployed URLs
 
-```text
-library-management-system/
-├── api/
-│   ├── prisma/
-│   │   ├── schema.prisma            # Prisma schema (Role enum, User, Genre, Book, Review)
-│   │   └── seed.ts                  # Database seeder (5 genres, 20 books, users, reviews)
-│   ├── src/
-│   │   └── prisma/
-│   │       ├── prisma.service.ts    # PrismaService extending PrismaClient & implementing OnModuleInit
-│   │       └── prisma.module.ts     # Global NestJS module exporting PrismaService
-│   ├── .env.example                 # Template for environment variables (DATABASE_URL placeholder)
-│   ├── package.json                 # Dependencies, Prisma seeding configurations & scripts
-│   └── tsconfig.json                # TypeScript compiler configuration
-├── .gitignore                       # Ensures .env, credentials, and node_modules are never committed
-└── README.md                        # Documentation and schema architectural decisions
-```
+> Update the URLs below once connected to your Render and Vercel deployments (see [DEPLOYMENT.md](./DEPLOYMENT.md) for the exact one-click steps).
+
+| Service | Platform | Live URL |
+| :--- | :--- | :--- |
+| **Frontend (React / Vite)** | Vercel | `https://library-management-system-client.vercel.app` *(update after Vercel deploy)* |
+| **Backend API (NestJS)** | Render | `https://library-management-api.onrender.com` *(update after Render deploy)* |
+| **API Health Check** | Render | `https://library-management-api.onrender.com/health` |
+| **Database (PostgreSQL)** | Supabase | Hosted PostgreSQL (IPv4 Pooler) |
 
 ---
 
-## 🗄️ Database Schema & Architecture
+## ✨ Features
 
-### Entity Relationship Diagram (ERD)
+### Core Library Workflows (Weeks 1–5)
+- **Catalog Browsing, Search & Filtering:** Responsive book grid with debounced live search (title/author), genre filter dropdown, client-side sorting (title/author A–Z), skeleton loaders, and detailed book pages.
+- **Authentication & Role-Based Access Control (RBAC):** JWT authentication (`/auth/register`, `/auth/login`) with `bcrypt` password hashing, rate-limited login (`@nestjs/throttler`), `JwtAuthGuard`, and `RolesGuard` distinguishing `PATRON` and `LIBRARIAN` accounts.
+- **Persistent Reading List + Guest-to-Account Merge:** React Context + `useReducer` (`ADD_BOOK`, `REMOVE_BOOK`, `CLEAR_LIST`, `MERGE_GUEST_LIST`) persisted to `localStorage`, with live count badge in the navbar and automatic deduplicated merge when a guest signs in.
+- **Borrow Request Tracking & Automatic Fine Calculation:** Patrons submit borrow requests from their reading list (`POST /borrow-requests`); librarians approve, reject, or mark books returned (`PATCH /borrow-requests/:id`), automatically updating copy availability and calculating overdue fines via a pure `calculateFine(dueDate, returnDate, ratePerDay)` function.
+- **Online Fine Payment (Sandbox Verification):** Server-side payment verification endpoint (`POST /borrow-requests/:id/pay-fine`) supporting Paystack/Stripe sandbox references before marking fines paid.
+- **Conflict-Free Study Space Booking:** Controlled booking form (`spaceId`, `date`, `startTime`, `endTime`) backed by Prisma `findFirst` time-window overlap detection that returns `409 Conflict` on double-booking attempts.
+- **Librarian Admin Dashboard (React):** Role-protected `/admin` UI for reviewing, approving, rejecting, and returning borrow requests (with optional return-date override for overdue fine testing) and confirming/cancelling space bookings.
+
+### Advanced Capstone Feature (Week 6)
+- **⭐ Book Reviews & Star Ratings (End-to-End API + UI):**
+  - Full REST endpoints: `GET /books/:bookId/reviews`, `POST /books/:bookId/reviews` (create or update per patron), `PATCH /reviews/:id`, and `DELETE /reviews/:id` (owner or librarian moderation).
+  - Real-time rating aggregation (`averageRating`, `reviewCount`, and 5-to-1 star distribution breakdown) exposed both on catalog cards (`BookCard`) and on the `BookDetail` page.
+  - Interactive accessible star-picker component (`StarRating.jsx`) and rating distribution chart (`ReviewSection.jsx`).
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 18, Vite 5, React Router DOM 6, Context API + `useReducer`, Custom Responsive CSS |
+| **Backend** | NestJS 10, TypeScript 5, Passport JWT, `bcrypt`, `class-validator`, `@nestjs/throttler` |
+| **Database & ORM** | PostgreSQL (Supabase), Prisma ORM 5 (migrations + idempotent seed script) |
+| **Testing & CI** | Jest 29, `ts-jest`, `@nestjs/testing`, Supertest (Unit + E2E), GitHub Actions CI |
+| **Deployment** | Render (`render.yaml`) for `api/`, Vercel (`client/vercel.json`) for `client/` |
+
+---
+
+## 🗄️ Architecture & Database Schema
 
 ```mermaid
 erDiagram
-    ROLE {
-        string PATRON
-        string LIBRARIAN
-    }
-
-    User {
-        int id PK
-        string email UK
-        string name
-        ROLE role
-        DateTime createdAt
-        DateTime updatedAt
-    }
-
-    Genre {
-        int id PK
-        string name UK
-        string description
-        DateTime createdAt
-        DateTime updatedAt
-    }
-
-    Book {
-        int id PK
-        string title
-        string author
-        string isbn UK
-        string description
-        int publishedYear
-        int availableCopies
-        int totalCopies
-        int genreId FK
-        DateTime createdAt
-        DateTime updatedAt
-    }
-
-    Review {
-        int id PK
-        int rating
-        string comment
-        int bookId FK
-        int userId FK
-        DateTime createdAt
-        DateTime updatedAt
-    }
-
-    Genre ||--o{ Book : "categorizes (1:N)"
-    Book ||--o{ Review : "receives (1:N)"
-    User ||--o{ Review : "writes (1:N)"
+    User ||--o{ BorrowRequest : submits
+    User ||--o{ Booking : reserves
+    User ||--o{ Review : writes
+    Genre ||--o{ Book : categorizes
+    Book ||--o{ BorrowRequest : requested_in
+    Book ||--o{ Review : receives
+    Space ||--o{ Booking : scheduled_for
 ```
 
-### Models & Enum Definition
+---
 
-1. **`Role` (Enum)**:
-   - `PATRON`: Standard library member capable of borrowing books and posting reviews.
-   - `LIBRARIAN`: Administrative user authorized to manage catalog records, authors, and circulation.
+## 🖼️ Application Walkthrough & Screenshots
 
-2. **`User` (Model)**:
-   - Represents platform users. Enforces unique email constraints and default role assignment (`PATRON`).
+Key user flows verified across the application:
 
-3. **`Genre` (Model)**:
-   - Represents book categories with unique names (`name String @unique`) and an optional description.
+1. **Catalog & Ratings View (`/`)** — Responsive book cards with genre badges, live star rating pills (`★ 5.0 (1)`), debounced search, genre filter, sort controls, and one-click **+ Add to Reading List** buttons.
+2. **Book Detail & Reviews (`/books/:id`)** — Full book metadata, copy availability, star distribution bars (5★–1★), and interactive review submission/deletion form.
+3. **Reading List & Borrow Checkout (`/reading-list`, `/borrow`)** — Manage saved books, merge guest reading list items on login, submit borrow requests, and pay overdue fines.
+4. **Space Booking (`/spaces`)** — Study room dropdown populated from PostgreSQL, date & time pickers, live double-booking `409 Conflict` feedback, and personal reservation list.
+5. **Librarian Admin Dashboard (`/admin`)** — Protected management console to approve/reject/return borrow requests with automatic fine computation and manage all space bookings.
 
-4. **`Book` (Model)**:
-   - Represents catalog titles. Contains metadata (title, author, ISBN, published year, stock count) and references its parent category via `genreId` referencing `Genre(id)`.
-
-5. **`Review` (Model - Stretch Goal)**:
-   - Connects `Book` and `User` in a many-to-one relationship, recording numeric ratings (1–5) and optional textual reviews.
+*(Add captured PNG screenshots to `docs/screenshots/` after deployment and reference them here as `![Catalog View](./docs/screenshots/catalog.png)`.)*
 
 ---
 
-## Schema Decisions
-
-### Why Book References Genre via Foreign Key Rather Than Embedding It
-
-In relational data modeling (and relational databases like PostgreSQL), we intentionally model `Genre` as an independent entity and reference it from `Book` via a `genreId` foreign key with `@relation(fields: [genreId], references: [id])`, rather than embedding genre information (such as a raw string or embedded object) inside each `Book` record.
-
-Here is the architectural rationale:
-
-1. **Elimination of Data Redundancy and Inconsistency (Third Normal Form - 3NF)**:
-   - If genre names were stored directly on each book as free-form strings, discrepancies inevitably arise (e.g., `"Sci-Fi"`, `"SciFi"`, `"Science Fiction"`, `"science fiction"`).
-   - By creating a separate `Genre` table with a unique constraint on `name`, the genre is defined in exactly one place. This creates a **single source of truth**.
-
-2. **Atomic and Cascading Updates**:
-   - If the library decides to rename `"Science Fiction"` to `"Sci-Fi & Speculative Fiction"`, or update its descriptive overview, normalizing the genre allows this to be accomplished in a single `UPDATE genres SET name = ... WHERE id = ...` query.
-   - If genres were embedded in each book row, renaming a genre would require updating thousands of individual book records across the entire catalog, incurring significant I/O overhead, potential locking contention, and risk of partial update failures.
-
-3. **Independent Entity Lifecycle & Extensibility**:
-   - A genre exists as a concept independent of whether books currently belong to it (e.g., creating a new `"Artificial Intelligence"` section before books arrive).
-   - In the future, genres can easily be extended with additional relational attributes without bloating the `Book` table—such as `shelfLocation`, `ageRestriction`, `deweyDecimalRange`, or hierarchical parent-child relationships (sub-genres).
-
-4. **Query Performance & Index Efficiency**:
-   - Foreign key indexing on an integer or UUID (`genreId`) is substantially more compact and faster for the PostgreSQL query planner than indexing lengthy textual strings across millions of book records.
-   - Aggregations (e.g., `COUNT(*)` of books per genre, finding genres with zero inventory) become straightforward, high-performance relational joins (`JOIN` / `GROUP BY`).
-
-5. **Referential Integrity**:
-   - The `@relation` directive enforces foreign key constraints at the database level. PostgreSQL guarantees that a book cannot reference a non-existent `genreId`, preventing orphaned catalog entries.
-
----
-
-## 🔄 Prisma vs. Document Database Modeling
-
-### Note on Modeling in Prisma (Relational) vs. Document Databases (e.g., MongoDB)
-
-| Aspect | Relational Modeling with Prisma (PostgreSQL) | Document Database (e.g., MongoDB / Firestore) |
-| :--- | :--- | :--- |
-| **Data Normalization** | Strongly normalized. Entities are separated into distinct tables and linked by foreign keys (`@relation`). | Typically denormalized. One-to-many relationships are frequently embedded directly as subdocuments inside the parent document. |
-| **Referential Integrity** | Enforced by the database engine (foreign key constraints, cascade rules, unique indexes). | Enforced primarily at the application tier; database engine does not inherently prevent orphaned references across collections. |
-| **Data Duplication vs. Read Latency** | Prioritizes zero duplication and write consistency. Reads require SQL `JOIN`s (efficiently handled by Prisma's `include` API). | Prioritizes fast single-document read lookups by embedding related data, at the cost of duplicate data synchronization on updates. |
-| **Schema Evolution** | Rigorous declarative migrations (`prisma migrate dev`). Any structural change produces tracked, repeatable SQL migration files. | Schema-flexible / schemaless. Field additions or shape changes do not strictly require running database-level migrations upfront. |
-
-**Key Takeaway**:  
-Modeling in Prisma for PostgreSQL provides compile-time type safety and strict schema contracts. When you change a relation or field in `schema.prisma` and run `prisma generate`, TypeScript immediately flags any query throughout your entire codebase that does not conform to the updated schema.
-
----
-
-## 🚀 Getting Started & Local Setup
+## 🚀 Local Setup Instructions
 
 ### 1. Prerequisites
+- **Node.js** v20+ and **npm** v9+
+- A **PostgreSQL** database URL (local Postgres or Supabase pooler URL)
 
-- [Node.js](https://nodejs.org/) (v18 or v20+ recommended)
-- [npm](https://www.npmjs.com/) or [pnpm](https://pnpm.io/)
-- A hosted PostgreSQL instance (e.g., [Neon](https://neon.tech), [Supabase](https://supabase.com), [Render](https://render.com), or [Railway](https://railway.app))
+### 2. Clone the Repository
+```bash
+git clone https://github.com/Glitchelle2005/library-management-system.git
+cd library-management-system
+```
 
-### 2. Environment Configuration
+### 3. Backend Setup (`api/`)
+```bash
+cd api
+npm install
+cp .env.example .env
+```
+Edit `api/.env` with your PostgreSQL `DATABASE_URL` and `JWT_SECRET`, then run:
+```bash
+npx prisma generate
+npx prisma db push
+npm run prisma:seed
+npm run start:dev
+```
+The API will be live at `http://localhost:3000` (`GET /health` returns `{ "status": "ok" }`).
 
-Navigate to the `api` directory:
+### 4. Frontend Setup (`client/`)
+Open a new terminal:
+```bash
+cd client
+npm install
+cp .env.example .env
+```
+Verify `client/.env` contains:
+```env
+VITE_API_URL=http://localhost:3000
+```
+Start the dev server:
+```bash
+npm run dev
+```
+Open `http://localhost:5173` in your browser.
+
+### 5. Seeded Demo Accounts
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| **Librarian (Admin)** | `head.librarian@library.org` | `Password123!` |
+| **Patron** | `patron.john@example.com` | `Password123!` |
+
+---
+
+## 🧪 Running the Test Suite
+
+Unit tests (mocked Prisma + pure functions) and end-to-end HTTP tests (Supertest + NestJS `TestingModule`) cover role checks, booking conflict detection, fine calculation, and reviews:
 
 ```bash
 cd api
-```
-
-Create a `.env` file from the provided `.env.example`:
-
-```bash
-cp .env.example .env
-```
-
-Open `.env` and replace the placeholder with your actual PostgreSQL connection string:
-
-```env
-DATABASE_URL="postgresql://username:password@your-host.provider.com:5432/library_db?sslmode=require"
-```
-
-> **Security Note**: Never commit `.env` containing live database credentials to version control. The `.gitignore` is pre-configured to keep your secrets private.
-
-### 3. Install Dependencies
-
-Install the project dependencies and Prisma CLI:
-
-```bash
-npm install
-```
-
-### 4. Run Database Migrations
-
-Apply the Prisma schema to your hosted PostgreSQL database:
-
-```bash
-# Push schema or create a versioned migration
-npx prisma migrate dev --name init
-```
-
-*Alternative (if connecting directly to a remote hosted instance without migration history):*
-
-```bash
-npx prisma db push
-```
-
-Generate the typed Prisma Client:
-
-```bash
-npx prisma generate
-```
-
-### 5. Seed Database
-
-Populate your database with the required seed data (5 genres, 20 books, users with PATRON and LIBRARIAN roles, and reviews):
-
-```bash
-npx prisma db seed
-```
-
-Output:
-```text
-🌱 Starting database seeding...
-✅ Seeded 5 genres successfully.
-✅ Seeded 20 books successfully.
-✅ Seeded users: Sarah Connor (LIBRARIAN), John Doe (PATRON).
-✅ Seeded sample review.
-🎉 Seeding completed successfully!
-```
-
-You can view and inspect the seeded data interactively in your browser with **Prisma Studio**:
-
-```bash
-npx prisma studio
+npm test          # Unit tests: fine-calculator, roles.guard, bookings.service, borrow-requests.service, reviews.service
+npm run test:e2e  # E2E tests: auth, RBAC 401/403/200, booking 409 conflicts, late-return fines, reviews CRUD
 ```
 
 ---
 
-## 🧩 Prisma Service Integration in NestJS
+## 📄 Additional Documentation
 
-The application includes a ready-to-use `PrismaService` under `api/src/prisma/prisma.service.ts`:
-
-```typescript
-import { Injectable, OnModuleInit } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
-
-@Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit {
-  async onModuleInit() {
-    await this.$connect();
-  }
-}
-```
-
-This service extends `PrismaClient` and leverages NestJS's `OnModuleInit` lifecycle hook to automatically establish database connections when the application boots up. It is packaged in `PrismaModule` for dependency injection across controllers and services.
-
----
-
-## 🔐 Complete Book API, Auth & Authorization
-
-This phase expands the library management system with full RESTful APIs, class-validator input validation, JWT authentication, role-based authorization, and rate limiting.
-
-### 📡 API Endpoints Overview
-
-| Method | Endpoint | Access / Guard | Description |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/auth/register` | Public | Register a new user (`PATRON` or `LIBRARIAN`) with bcrypt password hashing |
-| `POST` | `/auth/login` | Public (Rate-limited) | Authenticate user credentials and return a signed JWT `access_token` |
-| `GET` | `/users/profile` | `JwtAuthGuard` | Read and return the authenticated user from `@Req()` *(Stretch Goal)* |
-| `POST` | `/genres` | Public / Open | Create a new genre (validated by `CreateGenreDto`) |
-| `GET` | `/genres` | Public / Open | Retrieve all genres with associated book counts |
-| `GET` | `/genres/:id` | Public / Open | Retrieve a specific genre by its integer ID |
-| `PATCH` | `/genres/:id` | Public / Open | Update genre properties (validated by `UpdateGenreDto`) |
-| `DELETE` | `/genres/:id` | Public / Open | Delete a genre by its integer ID |
-| `GET` | `/books` | Public / Open | List books with query filtering (`genreId`), search (`title`/`author`), and pagination (`page`, `limit`) |
-| `GET` | `/books/:id` | Public / Open | Retrieve a single book with its genre and reviews |
-| `POST` | `/books` | `JwtAuthGuard`, `RolesGuard` (`LIBRARIAN`) | Create a new book (validated by `CreateBookDto`) |
-| `PATCH` | `/books/:id` | `JwtAuthGuard`, `RolesGuard` (`LIBRARIAN`) | Update an existing book (validated by `UpdateBookDto`) |
-| `DELETE` | `/books/:id` | `JwtAuthGuard`, `RolesGuard` (`LIBRARIAN`) | Delete a book from catalog |
-
----
-
-### 🔍 Query-Based Filtering & Pagination (`GET /books`)
-
-`GET /books` supports dynamic filtering and pagination via `@Query()` parameters:
-- `genreId` *(optional)*: Filter books belonging to a specific genre (e.g., `?genreId=1`)
-- `search` *(optional)*: Case-insensitive search across book `title` OR `author` (e.g., `?search=Dune`)
-- `page` *(optional, default: 1)*: Page number for pagination
-- `limit` *(optional, default: 10)*: Page size limit
-
-Prisma implements this using dynamic `where` clauses and `skip` / `take`:
-```typescript
-const skip = (page - 1) * limit;
-const take = limit;
-```
-
----
-
-### 🛡️ Authentication & Authorization Flow
-
-1. **Password Security**: Passwords are securely hashed with `bcrypt` (10 salt rounds) before persistence during registration and validated using `bcrypt.compare` during login.
-2. **JWT Strategy**: Requests bearing an `Authorization: Bearer <token>` header are validated by `JwtStrategy` using `JWT_SECRET`.
-3. **Role-Based Guards**:
-   - Routes decorated with `@Roles(Role.LIBRARIAN)` are restricted by `RolesGuard`.
-   - `RolesGuard` extracts the user's role from `req.user.role` and verifies it against the required roles configured via the `@Roles()` decorator.
-4. **Rate Limiting**: The login endpoint is protected against brute-force attacks via `@nestjs/throttler` (`@Throttle({ default: { limit: 5, ttl: 60000 } })`).
-
----
-
-### 📮 Postman Collection
-
-A complete Postman collection covering all endpoints, query parameters, authentication flows, and automated collection token management is available at:
-👉 [`docs/postman_collection.json`](./docs/postman_collection.json)
-
-
+- [DEPLOYMENT.md](./DEPLOYMENT.md) — Production deployment steps for `api/` and `client/` and issues resolved.
+- [CONTRIBUTIONS.md](./CONTRIBUTIONS.md) — Detailed breakdown of individual contributions.
+- [docs/postman_collection.json](./docs/postman_collection.json) — Postman collection for API testing.

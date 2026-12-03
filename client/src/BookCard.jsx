@@ -29,7 +29,15 @@ export default function BookCard({ book }) {
   return (
     <div className="book-card" data-testid={`book-card-${book.id}`}>
       <div className="book-card-body">
-        <span className="book-genre-pill">{book.genre?.name || 'General'}</span>
+        <div className="book-card-top-row">
+          <span className="book-genre-pill">{book.genre?.name || 'General'}</span>
+          {book.averageRating !== null && book.averageRating !== undefined && (
+            <span className="book-rating-badge" title={`${book.reviewCount || 0} reviews`}>
+              ★ {Number(book.averageRating).toFixed(1)}
+              {book.reviewCount ? ` (${book.reviewCount})` : ''}
+            </span>
+          )}
+        </div>
         <h3 className="book-title">{book.title}</h3>
         <p className="book-author">by {book.author}</p>
         {book.publishedYear && (

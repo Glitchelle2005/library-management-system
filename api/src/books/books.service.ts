@@ -75,18 +75,38 @@ export class BooksService {
     }
 
     const page = query?.page ? Math.max(1, Number(query.page)) : 1;
-    const limit = query?.limit ? Math.max(1, Number(query.limit)) : 10;
+    const limit = query?.limit ? Math.max(1, Number(query.limit)) : 20;
     const skip = (page - 1) * limit;
     const take = limit;
 
-    return this.prisma.book.findMany({
+    const books = await this.prisma.book.findMany({
       where,
       skip,
       take,
       include: {
         genre: true,
+        reviews: {
+          select: { rating: true },
+        },
       },
       orderBy: { id: 'asc' },
+    });
+
+    return books.map(({ reviews, ...book }) => {
+      const reviewCount = reviews?.length ?? 0;
+      const averageRating =
+        reviewCount > 0
+          ? Number(
+              (
+                reviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount
+              ).toFixed(1),
+            )
+          : null;
+      return {
+        ...book,
+        averageRating,
+        reviewCount,
+      };
     });
   }
 
@@ -95,13 +115,39 @@ export class BooksService {
       where: { id },
       include: {
         genre: true,
-        reviews: true,
+        reviews: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                role: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
       },
     });
     if (!book) {
       throw new NotFoundException(`Book with ID ${id} not found`);
     }
-    return book;
+
+    const reviewCount = book.reviews?.length ?? 0;
+    const averageRating =
+      reviewCount > 0
+        ? Number(
+            (
+              book.reviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount
+            ).toFixed(1),
+          )
+        : null;
+
+    return {
+      ...book,
+      averageRating,
+      reviewCount,
+    };
   }
 
   async update(id: number, updateBookDto: UpdateBookDto) {
